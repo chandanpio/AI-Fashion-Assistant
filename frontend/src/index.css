@@ -1,0 +1,694 @@
+@import "tailwindcss";
+
+html, body, #root {
+  height: 100%;
+}
+
+/* ===== DESIGN SYSTEM - Fashion-Centric Tokens ===== */
+:root {
+  /* Primary Colors - Fashion Palette */
+  --color-primary: #111827;         /* Rich Black - Headers, primary text */
+  --color-accent: #C19A6B;          /* Golden Taupe - Buttons, highlights, premium feel */
+  --color-accent-dark: #A67C52;     /* Darker accent for hover states */
+  --color-accent-light: #D4B896;    /* Lighter accent for backgrounds */
+  
+  /* Background Colors */
+  --color-bg-main: #F9FAFB;         /* Clean white-gray background */
+  --color-bg-surface: #FFFFFF;      /* Card surfaces */
+  --color-bg-hover: #F3F4F6;        /* Hover states */
+  
+  /* Semantic Colors */
+  --color-success: #10B981;         /* Available items, success states */
+  --color-warning: #F59E0B;         /* Missing items, warnings */
+  --color-error: #EF4444;           /* Errors, critical alerts */
+  --color-info: #3B82F6;            /* Information, links */
+  
+  /* Text Colors */
+  --color-text-primary: #111827;    /* Primary text */
+  --color-text-secondary: #6B7280;  /* Secondary text */
+  --color-text-muted: #9CA3AF;      /* Muted text, placeholders */
+  --color-text-inverse: #FFFFFF;    /* Text on dark backgrounds */
+  
+  /* Border Colors */
+  --color-border-light: #E5E7EB;
+  --color-border-medium: #D1D5DB;
+  --color-border-accent: #C19A6B;
+  
+  /* Gradients - Fashion Aesthetic */
+  --gradient-primary: linear-gradient(135deg, #111827 0%, #374151 100%);
+  --gradient-accent: linear-gradient(135deg, #C19A6B 0%, #D4B896 100%);
+  --gradient-ambient: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
+  --gradient-hero: linear-gradient(135deg, rgba(193, 154, 107, 0.1) 0%, rgba(17, 24, 39, 0.05) 100%);
+  
+  /* Typography - Fashion Fonts */
+  --font-heading: 'Playfair Display', Georgia, serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Fira Code', 'Courier New', monospace;
+  
+  /* Font Sizes */
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-base: 1rem;       /* 16px */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.25rem;      /* 20px */
+  --text-2xl: 1.5rem;      /* 24px */
+  --text-3xl: 1.875rem;    /* 30px */
+  --text-4xl: 2.25rem;     /* 36px */
+  --text-5xl: 3rem;        /* 48px */
+  
+  /* Spacing Scale */
+  --space-1: 0.25rem;      /* 4px */
+  --space-2: 0.5rem;       /* 8px */
+  --space-3: 0.75rem;      /* 12px */
+  --space-4: 1rem;         /* 16px */
+  --space-5: 1.25rem;      /* 20px */
+  --space-6: 1.5rem;       /* 24px */
+  --space-8: 2rem;         /* 32px */
+  --space-10: 2.5rem;      /* 40px */
+  --space-12: 3rem;        /* 48px */
+  --space-16: 4rem;        /* 64px */
+  
+  /* Border Radius */
+  --radius-sm: 0.375rem;   /* 6px */
+  --radius-md: 0.5rem;     /* 8px */
+  --radius-lg: 0.75rem;    /* 12px */
+  --radius-xl: 1rem;       /* 16px */
+  --radius-2xl: 1.5rem;    /* 24px */
+  --radius-full: 9999px;
+  
+  /* Shadows - Elegant, Subtle */
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  --shadow-accent: 0 8px 16px -4px rgba(193, 154, 107, 0.3);
+  
+  /* Transitions */
+  --transition-fast: 150ms ease-in-out;
+  --transition-base: 200ms ease-in-out;
+  --transition-slow: 300ms ease-in-out;
+  
+  /* Z-index Scale */
+  --z-base: 1;
+  --z-dropdown: 10;
+  --z-sticky: 20;
+  --z-fixed: 30;
+  --z-modal: 40;
+  --z-popover: 50;
+  --z-tooltip: 60;
+}
+
+/* ===== ANIMATIONS ===== */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(193, 154, 107, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(193, 154, 107, 0.5);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
+}
+
+.animate-fadeInUp {
+  animation: fadeInUp 0.5s ease-out;
+}
+
+.animate-slideInRight {
+  animation: slideInRight 0.5s ease-out;
+}
+
+.animate-pulseGlow {
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+.animate-shimmer {
+  animation: shimmer 2s infinite;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(193, 154, 107, 0.1) 50%,
+    transparent 100%
+  );
+  background-size: 1000px 100%;
+}
+
+/* ===== UTILITY CLASSES ===== */
+
+/* Gradient text with fashion accent */
+.gradient-text {
+  background: var(--gradient-accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Glass morphism effect */
+.glass {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(193, 154, 107, 0.1);
+}
+
+.glass-dark {
+  background: rgba(17, 24, 39, 0.85);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Premium button styles */
+.btn-accent {
+  background: var(--gradient-accent);
+  color: var(--color-text-inverse);
+  font-weight: 600;
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-lg);
+  transition: all var(--transition-base);
+  box-shadow: var(--shadow-accent);
+}
+
+.btn-accent:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 20px -6px rgba(193, 154, 107, 0.4);
+}
+
+.btn-accent:active {
+  transform: translateY(0);
+}
+
+/* Fashion card styling */
+.card-fashion {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-md);
+  transition: all var(--transition-base);
+}
+
+.card-fashion:hover {
+  border-color: var(--color-accent);
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-4px);
+}
+
+/* Better spacing system */
+.space-x-gap {
+  column-gap: var(--space-5);
+}
+
+/* ===== TYPOGRAPHY STYLES ===== */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+}
+
+body {
+  font-family: var(--font-body);
+  color: var(--color-text-primary);
+  line-height: 1.6;
+}
+
+/* ===== MARKDOWN BLOCK IMPROVEMENTS ===== */
+.markdown-block {
+  font-family: var(--font-body);
+  line-height: 1.7;
+  color: var(--color-text-primary);
+  overflow: visible;
+  width: 100%;
+  max-width: 100%;
+}
+
+.markdown-block h1, .markdown-block h2, .markdown-block h3 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.markdown-block code {
+  background-color: var(--color-bg-hover);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  font-size: 0.9em;
+  font-family: var(--font-mono);
+  color: #d97706;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Ensure tables and long content don't get clipped */
+.markdown-block table {
+  width: 100%;
+  overflow: visible;
+}
+
+.markdown-block pre {
+  overflow: visible;
+  width: 100%;
+  max-width: 100%;
+}
+
+.markdown-block ul, .markdown-block ol {
+  width: 100%;
+  overflow: visible;
+}
+
+/* ===== UNIFIED MESSAGE REDESIGN - PHASE 1 ===== */
+
+/* Message group spacing - rhythmic 12/18/20px pattern */
+.message-group {
+  margin-bottom: 1.5rem; /* 24px - allows breathing room */
+  position: relative;
+  z-index: 1;
+}
+
+/* Assistant message surface - clean and minimal */
+.message-assistant {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-base);
+  overflow: visible;
+  width: 100%;
+}
+
+.message-assistant:hover {
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-border-medium);
+}
+
+/* User message - premium dark gradient */
+.message-user {
+  background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
+  color: var(--color-text-inverse);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  transition: all var(--transition-base);
+}
+
+.message-user:hover {
+  box-shadow: var(--shadow-lg);
+}
+
+/* Message content spacing */
+.message-content {
+  padding: 1rem 1.25rem; /* 16-20px */
+  font-size: 0.9375rem; /* 15px */
+  line-height: 1.65;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  overflow: visible;
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Assistant header (name and status) - shows only on first message */
+.message-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Copy button unified style */
+.message-copy-btn {
+  opacity: 0;
+  transition: opacity var(--transition-base);
+  padding: 0.375rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-hover);
+  border: 1px solid var(--color-border-light);
+  cursor: pointer;
+}
+
+.message-copy-btn:hover {
+  background: var(--color-accent-light);
+  border-color: var(--color-accent);
+}
+
+.message-copy-btn:active {
+  transform: scale(0.95);
+}
+
+/* Show copy button on parent group hover */
+.message-group:hover .message-copy-btn,
+.message-assistant:hover .message-copy-btn,
+.message-user:hover .message-copy-btn {
+  opacity: 1;
+}
+
+/* Streaming indicator - subtle and minimal */
+.message-streaming {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+  font-style: italic;
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Main messages container - ensure full visibility */
+main {
+  position: relative;
+  z-index: 0;
+}
+
+/* Messages wrapper container */
+.messages-container {
+  overflow: visible;
+  width: 100%;
+}
+
+/* Responsive adjustments for message layout */
+@media (max-width: 640px) {
+  .message-content {
+    padding: 0.75rem 1rem; /* Smaller padding on mobile */
+    font-size: 0.875rem;
+    overflow: visible;
+    width: 100%;
+    max-width: 100%;
+  }
+  
+  .message-group {
+    margin-bottom: 1rem; /* Tighter spacing on mobile */
+  }
+  
+  .message-assistant {
+    overflow: visible;
+    width: 100%;
+    max-width: 100%;
+  }
+  
+  /* User message max-width on mobile */
+  .message-user {
+    max-width: 85%;
+  }
+}
+
+/* ===== CSS PERFORMANCE OPTIMIZATIONS ===== */
+
+/**
+ * GPU Acceleration Strategy:
+ * - Use transform/opacity for animations (GPU-accelerated)
+ * - Avoid animating layout properties (width, height, position)
+ * - Use will-change sparingly for interactive elements
+ */
+
+/* Message group - optimize for hover animations */
+.message-group {
+  will-change: opacity;
+  contain: layout style paint;
+}
+
+/* Optimize message surfaces for hover/shadow transitions */
+.message-assistant {
+  contain: layout style paint;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.message-user {
+  contain: layout style paint;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Optimize hover state for shadow changes */
+.message-assistant:hover,
+.message-user:hover {
+  will-change: box-shadow;
+}
+
+/* Reduce paint areas for copy button */
+.message-copy-btn {
+  will-change: opacity;
+  backface-visibility: hidden;
+}
+
+/* Optimize animations - use transform instead of position */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 20px rgba(193, 154, 107, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(193, 154, 107, 0.5);
+  }
+}
+
+/* Optimize pulse animation - reduce frequency */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Throttle animations on lower-end devices */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadeInUp,
+  .animate-slideInRight,
+  .animate-pulseGlow,
+  .animate-shimmer,
+  .message-streaming {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Optimize scrolling performance */
+main {
+  scroll-behavior: smooth;
+  contain: strict;
+}
+
+/* Optimize markdown block rendering */
+.markdown-block {
+  contain: content;
+}
+
+/* Optimize table rendering */
+.markdown-block table {
+  border-collapse: collapse;
+}
+
+/* Optimize transitions - use faster timing */
+* {
+  /* Cache frequently animated properties */
+  --transition-fast: 100ms ease-out;
+  --transition-base: 150ms ease-out;
+  --transition-slow: 200ms ease-out;
+}
+
+/* Reduce shadow recomputation with containment */
+.card-fashion {
+  contain: layout style paint;
+}
+
+/* Optimize button interactions */
+button {
+  will-change: auto;
+  transition-property: background-color, border-color, box-shadow, opacity;
+  transition-timing-function: ease-out;
+}
+
+button:hover {
+  will-change: background-color, box-shadow;
+}
+
+button:active {
+  will-change: transform;
+}
+
+/* Optimize input performance */
+input {
+  contain: layout style;
+}
+
+/* Optimize link rendering */
+a {
+  contain: layout style;
+}
+
+/* ===== FONT LOADING OPTIMIZATION ===== */
+
+/* Preload system fonts to avoid layout shift */
+@font-face {
+  font-family: 'Inter';
+  font-display: swap;
+  src: local('Inter');
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  font-display: swap;
+  src: local('Playfair Display');
+}
+
+/* ===== RESPONSIVE IMAGE OPTIMIZATION ===== */
+
+img {
+  max-width: 100%;
+  height: auto;
+  contain: layout style paint;
+}
+
+/* Optimize code block rendering */
+.markdown-block pre {
+  contain: content;
+}
+
+.markdown-block code {
+  contain: layout style;
+}
+
+/* ===== LAYOUT SHIFT PREVENTION ===== */
+
+/* Reserve space for scrollbar */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Prevent cumulative layout shift */
+.glass,
+.message-assistant,
+.message-user,
+.card-fashion {
+  border-width: 1px;
+  box-sizing: border-box;
+}
+
+/* Optimize form elements */
+textarea, input[type="text"] {
+  contain: layout style;
+}
+
+/* ===== CRITICAL CSS IMPROVEMENTS ===== */
+
+/* Minimize critical rendering path */
+body {
+  font-display: swap;
+  font-family: var(--font-body);
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-display: swap;
+  font-family: var(--font-heading);
+}
+
+/* ===== PAINT PERFORMANCE ===== */
+
+/* Reduce paint areas for scrolling */
+[class*="scroll"],
+[class*="overflow"] {
+  contain: content;
+}
+
+/* Optimize sidebar performance */
+.sidebar {
+  contain: layout style paint;
+}
+
+/* Optimize header performance */
+header {
+  contain: layout style paint;
+  will-change: auto;
+}
+
+/* Reduce repaints for sticky elements */
+.sticky {
+  contain: layout paint;
+  will-change: auto;
+}
+
+/* ===== MOBILE OPTIMIZATION ===== */
+
+@media (max-width: 640px) {
+  /* Reduce animations on mobile */
+  .animate-fadeInUp {
+    animation: fadeInUp 0.3s ease-out;
+  }
+  
+  .animate-slideInRight {
+    animation: slideInRight 0.3s ease-out;
+  }
+  
+  /* Optimize touch targets */
+  button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  
+  /* Reduce shadow complexity on mobile */
+  .message-assistant {
+    box-shadow: var(--shadow-sm);
+  }
+  
+  /* Optimize transitions on mobile */
+  * {
+    --transition-base: 100ms ease-out;
+    --transition-fast: 75ms ease-out;
+  }
+}

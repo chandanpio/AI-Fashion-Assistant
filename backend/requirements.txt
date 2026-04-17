@@ -1,0 +1,56 @@
+# Core
+python-dotenv
+pydantic
+pydantic-settings
+tqdm
+loguru
+
+# # LangChain
+langchain
+langchain-community
+langchain-core
+langchain-text-splitters
+langchain-openai
+langchain-google-genai
+langchain-anthropic
+langgraph
+
+# Search Engines
+ddgs
+
+# # Hugging Face
+transformers
+sentence-transformers
+accelerate
+bitsandbytes
+
+# # Vector Stores
+faiss-cpu
+chromadb
+
+# # Document parsing
+pypdf
+python-docx
+markdown
+unstructured
+unstructured[pdf]
+
+# # API & UI
+fastapi
+uvicorn
+streamlit
+httpx  # For async HTTP requests (weather service)
+
+# # Evaluation
+# ragas
+# datasets
+
+# # Utilities
+# numpy
+# scikit-learn
+
+python-multipart
+
+# AI Model Providers
+google-generativeai  # Gemini models
+# anthropic  # Claude models
