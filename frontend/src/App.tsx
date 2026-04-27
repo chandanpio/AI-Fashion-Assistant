@@ -142,13 +142,13 @@ function App() {
         </header>
 
       {/* Messages Area - with mobile bottom padding for nav */}
-      <main className="flex-1 overflow-y-auto lg:flex lg:items-center">
-        <div className="max-w-3xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 lg:py-4 space-y-2 sm:space-y-3 lg:space-y-4 md:pb-0 pb-24 lg:pb-0">
+      <main className="flex-1 overflow-y-auto flex flex-col">
+        <div className="max-w-3xl w-full mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5 lg:py-4 space-y-2 sm:space-y-3 lg:space-y-4 md:pb-0 pb-24 lg:pb-0 flex-1">
           {messages.length === 0 ? (
             // Empty state - Time-based greeting with quick action capabilities
-            <div className="flex flex-col items-center justify-center w-full text-center px-4 py-6 lg:py-4 space-y-6 lg:space-y-5">
+            <div className="flex flex-col items-center justify-start w-full text-center px-4 py-6 lg:py-4 space-y-6 lg:space-y-5 overflow-y-auto pb-24 md:pb-6 lg:pb-8">
               {/* Greeting Section */}
-              <div className="space-y-3 lg:space-y-2 animate-fadeInUp w-full">
+              <div className="space-y-3 lg:space-y-2 animate-fadeInUp w-full flex-shrink-0">
                 <div className="w-16 h-16 lg:w-14 lg:h-14 rounded-2xl flex items-center justify-center mx-auto shadow-2xl animate-pulseGlow" style={{ background: 'var(--gradient-accent)' }}>
                   <svg className="w-8 h-8 lg:w-7 lg:h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="1.5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
@@ -162,24 +162,24 @@ function App() {
                 </p>
               </div>
 
-              {/* Quick Action Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2.5 sm:gap-3 lg:gap-3 max-w-3xl w-full animate-slideInRight">
+              {/* Quick Action Cards - with vertical scrolling support */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 md:gap-3 lg:gap-3 max-w-3xl w-full animate-slideInRight">
                 {QUICK_ACTIONS.map((action, idx) => (
                   <button
                     key={idx}
                     onClick={() => startStream(action.query)}
                     disabled={isStreaming}
-                    className="text-center p-4 sm:p-5 lg:p-4 rounded-xl transition-all group shadow-md hover:shadow-xl hover:scale-105 card-fashion flex flex-col items-center gap-2 sm:gap-3 lg:gap-2"
+                    className="text-center p-3 sm:p-4 lg:p-4 rounded-xl transition-all group shadow-md hover:shadow-xl hover:scale-105 card-fashion flex flex-col items-center gap-2 sm:gap-2 lg:gap-2 min-h-0"
                     style={{ 
                       borderColor: 'var(--color-border-light)',
                       background: 'var(--color-bg-surface)'
                     }}
                   >
-                    <div className="text-3xl sm:text-4xl lg:text-4xl group-hover:scale-125 transition-transform">{action.icon}</div>
-                    <div className="font-semibold text-sm sm:text-base lg:text-sm" style={{ color: 'var(--color-text-primary)', fontFamily: 'var(--font-body)' }}>
+                    <div className="text-3xl sm:text-4xl lg:text-4xl group-hover:scale-125 transition-transform flex-shrink-0">{action.icon}</div>
+                    <div className="font-semibold text-xs sm:text-sm lg:text-sm line-clamp-2" style={{ color: 'var(--color-text-primary)', fontFamily: 'var(--font-body)' }}>
                       {action.title}
                     </div>
-                    <div className="text-xs sm:text-xs lg:text-xs leading-tight" style={{ color: 'var(--color-text-secondary)' }}>
+                    <div className="text-xs leading-tight line-clamp-2" style={{ color: 'var(--color-text-secondary)' }}>
                       {action.description}
                     </div>
                   </button>

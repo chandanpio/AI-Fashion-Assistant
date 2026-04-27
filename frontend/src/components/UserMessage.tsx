@@ -47,7 +47,7 @@ export function UserMessage({ message }: Props) {
       {/* Timestamp - shows on hover on desktop */}
       {message.timestamp && (
         <div className="text-xs text-white/60 mt-1.5 opacity-0 group-hover/message:opacity-100 transition-opacity">
-          {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
         </div>
       )}
     </div>

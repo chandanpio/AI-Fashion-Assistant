@@ -1,0 +1,205 @@
+Response Format:
+
+{
+    "answer": "LLM-formatted markdown (human-readable)",
+    
+    "detected_intent": "weather" | "comparison" | "calculation" | 
+                       "weardoor" | "markdown" | "image_gallery" | 
+                       "process" | "factual",
+    
+    "content_data": {
+        # WEATHER Intent
+        "weather": {
+            "type": "weather",
+            "location": "Bhubaneswar",
+            "current": {
+                "temperature": 28,
+                "feels_like": 32,
+                "condition": "sunny",        # sunny, rainy, cloudy, partly_cloudy, etc
+                "humidity": 65,
+                "wind_speed": 12,
+                "visibility": 10,
+                "pressure": 1013,
+                "uvi": 8
+            },
+            "forecast": [
+                {
+                    "date": "2026-04-20",
+                    "high": 32,
+                    "low": 24,
+                    "condition": "sunny",
+                    "precipitation": 0,
+                    "wind_speed": 15
+                },
+                # ... next 6 days
+            ],
+            "outfit_suggestion": {
+                "items": ["light shirt", "shorts", "sunglasses"],
+                "reason": "High temp + sunny conditions"
+            }
+        },
+        
+        # COMPARISON/TABLE Intent
+        "table": {
+            "type": "table",
+            "title": "Winter Coats Comparison 2026",
+            "headers": ["Feature", "Wool Coat", "Puffer Jacket", "Leather Jacket"],
+            "rows": [
+                {
+                    "feature": "Warmth",
+                    "Wool Coat": "Excellent (80-100g)",
+                    "Puffer Jacket": "Superior (90-100g)",
+                    "Leather Jacket": "Good (30-50g)"
+                },
+                {
+                    "feature": "Durability",
+                    "Wool Coat": "Very High",
+                    "Puffer Jacket": "Medium",
+                    "Leather Jacket": "Very High"
+                },
+                # ... more rows
+            ],
+            "insights": [
+                "Puffer jackets excel in extreme cold",
+                "Leather combines style with functionality",
+                "Wool offers timeless elegance"
+            ]
+        },
+        
+        # CALCULATION Intent
+        "calculation": {
+            "type": "calculation",
+            "expression": "Calculate total outfit cost",
+            "steps": [
+                {
+                    "step": 1,
+                    "description": "Shirt cost",
+                    "value": 50,
+                    "unit": "USD"
+                },
+                {
+                    "step": 2,
+                    "description": "Pants cost",
+                    "value": 80,
+                    "unit": "USD"
+                },
+                {
+                    "step": 3,
+                    "description": "Shoes cost",
+                    "value": 120,
+                    "unit": "USD"
+                }
+            ],
+            "result": {
+                "total": 250,
+                "currency": "USD",
+                "breakdown": {
+                    "accessories": 30,
+                    "clothing": 220
+                }
+            }
+        },
+        
+        # WEARDOOR Intent (Product Recommendations)
+        "product_list": {
+            "type": "product_list",
+            "category": "Winter Coats",
+            "products": [
+                {
+                    "id": "coat_001",
+                    "name": "Premium Wool Coat",
+                    "description": "100% merino wool, versatile",
+                    "price": {
+                        "amount": 199.99,
+                        "currency": "USD"
+                    },
+                    "image": "https://...",
+                    "rating": 4.8,
+                    "reviews": 245,
+                    "url": "https://...",
+                    "in_stock": true,
+                    "tags": ["warm", "elegant", "professional"],
+                    "size_availability": ["XS", "S", "M", "L", "XL"],
+                    "colors": ["black", "navy", "camel"],
+                    "material": "100% Merino Wool",
+                    "care_instructions": "Dry clean only"
+                },
+                # ... more products
+            ],
+            "filters_applied": {
+                "price_range": [100, 300],
+                "season": "winter",
+                "material": ["wool", "leather"]
+            }
+        },
+        
+        # IMAGE GALLERY Intent
+        "image_gallery": {
+            "type": "image_gallery",
+            "title": "Summer Outfit Inspiration",
+            "description": "...",
+            "images": [
+                {
+                    "id": "img_001",
+                    "url": "https://...",
+                    "caption": "Casual beach look",
+                    "tags": ["summer", "casual", "beach"],
+                    "outfit_details": {
+                        "top": "linen shirt",
+                        "bottom": "shorts",
+                        "accessories": ["sunglasses", "hat"]
+                    }
+                },
+                # ... more images
+            ]
+        },
+        
+        # PROCESS Intent (Step-by-step guide)
+        "process": {
+            "type": "process",
+            "title": "How to Style a Blazer",
+            "steps": [
+                {
+                    "step_number": 1,
+                    "title": "Choose the Right Fit",
+                    "description": "Blazer should fit at shoulders...",
+                    "duration": "2 min",
+                    "image": "https://...",
+                    "tips": ["Look for fitted shoulders", "Arm length to wrist"]
+                },
+                # ... more steps
+            ],
+            "duration_total": "10 min",
+            "difficulty": "beginner"
+        },
+        
+        # MARKDOWN Intent (Fallback for general content)
+        "markdown": {
+            "type": "markdown",
+            "content": "# Heading\n\nParagraph here\n\n- Bullet point 1\n- Bullet point 2"
+        },
+        
+        # FACTUAL Intent (Simple Q&A)
+        "factual": {
+            "type": "factual",
+            "question": "What is cotton?",
+            "answer": "Cotton is a natural fiber...",
+            "key_points": [
+                "Natural fiber from cotton plant",
+                "Breathable and comfortable",
+                "Easy to care for"
+            ]
+        }
+    },
+    
+    "sources": [
+        {
+            "source": "Uploaded Documents",
+            "document": "Fashion_Guide.pdf",
+            "page": 5,
+            "excerpt": "..."
+        }
+    ],
+    
+    "trace": ["...", "..."]
+}

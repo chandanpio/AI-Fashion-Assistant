@@ -1,40 +1,24 @@
-import { useReducer, useState, useRef, useEffect } from "react";
+import { useState, useRef } from "react";
 import { flushSync } from "react-dom";
-import { blockReducer } from "../reducers/blockReducer";
-import type { Block } from "../types/blocks";
 import type { Message } from "../types/message";
 
+/**
+ * Hook for streaming chat responses from backend
+ * Phase 3: Simplified to handle new response format (no block generation)
+ * 
+ * Event types handled:
+ * - status: Status updates during processing
+ * - response: Final response with detected_intent, sources, etc.
+ * - finalize: Stream complete
+ */
 export function useChatStream() {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [blocks, dispatch] = useReducer(blockReducer, []);
   const [isStreaming, setIsStreaming] = useState(false);
   const isFinalizedRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const currentMessageIdRef = useRef<string>("");
 
   const API_BASE = "http://localhost:8000";
-
-  // Update message blocks whenever blocks change
-  useEffect(() => {
-    if (currentMessageIdRef.current && blocks.length > 0) {
-      console.log(`🔄 useChatStream: updating message blocks:`, {
-        currentMessageId: currentMessageIdRef.current,
-        blockCount: blocks.length,
-        blockTypes: blocks.map(b => (b as any).type),
-        blockIds: blocks.map(b => (b as any).id),
-      });
-      setMessages((prev) => {
-        const updated = prev.map((msg) => {
-          if (msg.id === currentMessageIdRef.current) {
-            console.log(`  ✅ Updated message ${msg.id} with ${blocks.length} blocks`);
-            return { ...msg, blocks: [...blocks] };
-          }
-          return msg;
-        });
-        return updated;
-      });
-    }
-  }, [blocks]);
 
   function updateMessageStreaming(streaming: boolean) {
     flushSync(() => {
@@ -77,7 +61,7 @@ export function useChatStream() {
       id: `user-${Date.now()}`,
       role: "user",
       content: query,
-      timestamp: new Date(),
+      timestamp: Date.now(),
     };
 
     // Create assistant message placeholder
@@ -87,21 +71,19 @@ export function useChatStream() {
       id: assistantMessageId,
       role: "assistant",
       content: "",
-      blocks: [],
       status: [],
-      timestamp: new Date(),
+      timestamp: Date.now(),
       isStreaming: true,
     };
 
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
-    dispatch({ type: "RESET" });
     setIsStreaming(true);
     isFinalizedRef.current = false;
 
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
 
-    // Use POST method to send request body
+    // POST request to backend
     fetch(`${API_BASE}/chat/stream`, {
       method: "POST",
       headers: {
@@ -145,14 +127,9 @@ export function useChatStream() {
 
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
-            buffer = lines.pop() || ""; // Keep incomplete line in buffer
+            buffer = lines.pop() || "";
 
-            console.log(`📡 Received ${lines.length} line(s) from stream:`, {
-              valueLength: value.length,
-              decodedLength: decoder.decode(value, { stream: true }).length,
-              linesCount: lines.length,
-              bufferLength: buffer.length
-            });
+            console.log(`📡 Received ${lines.length} line(s) from stream`);
 
             for (const line of lines) {
               if (line.startsWith("event: ")) {
@@ -164,16 +141,13 @@ export function useChatStream() {
 
                 try {
                   const data = JSON.parse(dataStr);
-                  console.log(`  📦 Parsed data:`, {
-                    eventType: currentEvent,
+                  console.log(`  📦 Parsed data for event: ${currentEvent}`, {
                     dataKeys: Object.keys(data),
-                    blockType: data.block?.type,
-                    dataLength: JSON.stringify(data).length
                   });
                   handleStreamEvent(currentEvent, data);
-                  currentEvent = ""; // Reset after handling
+                  currentEvent = "";
                 } catch (err) {
-                  console.error("❌ Failed to parse SSE data:", { error: err, dataStr: dataStr.substring(0, 100) });
+                  console.error("❌ Failed to parse SSE data:", { error: err });
                 }
               }
             }
@@ -196,7 +170,7 @@ export function useChatStream() {
       })
       .catch((err) => {
         if (err.name !== 'AbortError') {
-          console.error("❌ Stream error:", { name: err.name, message: err.message, stack: err.stack });
+          console.error("❌ Stream error:", { name: err.name, message: err.message });
           updateMessageStatus(["❌ Network error. Please check your connection and try again."]);
           setIsStreaming(false);
           updateMessageStreaming(false);
@@ -210,50 +184,40 @@ export function useChatStream() {
   function handleStreamEvent(eventType: string, data: any) {
     switch (eventType) {
       case "status":
+        // Collect processing steps: starting → processing → generating → done
         console.log(`📝 Status update:`, data.message);
-        updateMessageStatus((prev) => [...(prev || []), data.message]);
-        break;
-
-      case "block_emit":
-        console.log(`📨 Received block_emit event:`, {
-          type: data.block?.type,
-          id: data.block?.id,
-          fullBlock: data.block,
-          headers: data.block?.headers,
-          rowCount: data.block?.rows?.length,
-          contentLength: data.block?.content?.length || "N/A",
-          contentPreview: data.block?.content?.substring?.(0, 100)
-        });
         flushSync(() => {
-          dispatch({
-            type: "BLOCK_CREATE",
-            block: data.block as Block,
-          });
+          setMessages((prev) =>
+            prev.map((msg) => {
+              if (msg.id === currentMessageIdRef.current) {
+                const newStep = {
+                  message: data.message,
+                  stage: data.stage || "processing",
+                  timestamp: Date.now(),
+                };
+                
+                return {
+                  ...msg,
+                  stage: data.stage,
+                  processingSteps: [...(msg.processingSteps || []), newStep],
+                  // Set default to not-collapsed on first step (show expanded by default)
+                  isProcessingCollapsed: msg.isProcessingCollapsed ?? false,
+                };
+              }
+              return msg;
+            })
+          );
         });
         break;
 
       case "response":
-        // Phase 3: Handle new response format (no block generation on backend)
-        // Response contains: answer, detected_intent, sources, data_type, _weather_data, _forecast_days, etc.
+        // Response arrived: collapse processing steps and show response
         console.log(`📨 Received response event:`, {
           intent: data.detected_intent,
-          dataType: data.data_type,
+          componentsCount: data.components?.length || 0,
           answerLength: data.answer?.length,
-          sourceCount: data.sources?.length || 0,
-          hasWeatherData: !!data._weather_data,
-          forecastDays: data._forecast_days?.length || 0,
         });
         
-        // Debug: Log forecast structure if present
-        if (data._forecast_days && data._forecast_days.length > 0) {
-          console.log("🌦️ Forecast structure:", {
-            count: data._forecast_days.length,
-            firstDay: data._forecast_days[0],
-            keys: Object.keys(data._forecast_days[0])
-          });
-        }
-        
-        // Update assistant message with response data
         flushSync(() => {
           setMessages((prev) =>
             prev.map((msg) =>
@@ -263,11 +227,12 @@ export function useChatStream() {
                     content: data.answer || "",
                     detected_intent: data.detected_intent,
                     sources: data.sources || [],
-                    blocks: data.blocks || [],
-                    trace: data.trace || [],
-                    data_type: data.data_type,           // New field
-                    _weather_data: data._weather_data,   // Current weather data
-                    _forecast_days: data._forecast_days, // 7-day forecast
+                    data_type: data.data_type,
+                    components: data.components,  // NEW: structured components array
+                    _weather_data: data._weather_data,  // Legacy support
+                    _forecast_days: data._forecast_days,  // Legacy support
+                    stage: "done",
+                    isProcessingCollapsed: true,  // Hide processing steps once response is ready
                   }
                 : msg
             )
@@ -275,45 +240,7 @@ export function useChatStream() {
         });
         break;
 
-      case "block_create":
-        console.log(`📨 Received block_create event:`, {
-          type: data.block?.type,
-          id: data.block?.id,
-          fullBlock: data.block,
-          headers: data.block?.headers,
-          rowCount: data.block?.rows?.length,
-          contentLength: data.block?.content?.length
-        });
-        flushSync(() => {
-          dispatch({
-            type: "BLOCK_CREATE",
-            block: data.block as Block,
-          });
-        });
-        break;
-
-      case "block_delta":
-        flushSync(() => {
-          dispatch({
-            type: "BLOCK_DELTA",
-            blockId: data.block_id,
-            delta: data.delta,
-          });
-        });
-        break;
-
-      case "block_insert_after":
-        flushSync(() => {
-          dispatch({
-            type: "BLOCK_INSERT_AFTER",
-            afterId: data.after_block_id,
-            block: data.block as Block,
-          });
-        });
-        break;
-
       case "finalize":
-        isFinalizedRef.current = true;
         setIsStreaming(false);
         updateMessageStreaming(false);
         break;

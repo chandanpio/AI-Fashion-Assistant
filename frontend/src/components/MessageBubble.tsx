@@ -1,4 +1,3 @@
-import { BlockRenderer } from "../blocks/BlockRenderer";
 import { ResponseRenderer } from "./ResponseRenderer";
 import type { Message } from "../types/message";
 import { useState } from "react";
@@ -10,34 +9,18 @@ type Props = {
 export function MessageBubble({ message }: Props) {
   const isUser = message.role === "user";
   const [copied, setCopied] = useState(false);
+  const [isProcessingExpanded, setIsProcessingExpanded] = useState(false);
 
   const handleCopy = async () => {
-    const textToCopy = isUser ? message.content : getMessageText();
+    const textToCopy = message.content;
     await navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const getMessageText = () => {
-    // Extract text from blocks for assistant messages
-    if (message.blocks && message.blocks.length > 0) {
-      return message.blocks
-        .map(block => {
-          if (block.type === 'text') return block.text;
-          if (block.type === 'sources') return block.items?.map(item => item.source).join('\n') || '';
-          if (block.type === 'reasoning') return block.steps?.join('\n') || '';
-          return '';
-        })
-        .filter(Boolean)
-        .join('\n\n');
-    }
-    return message.content || '';
-  };
-
-  // Check if assistant has blocks OR detected_intent (new format) OR is streaming - if so, use full-width layout
-  const hasBlocks = message.role === "assistant" && message.blocks && message.blocks.length > 0;
-  const hasNewResponseFormat = message.role === "assistant" && message.detected_intent;
-  const useFullWidthLayout = message.role === "assistant" && (hasBlocks || hasNewResponseFormat || message.isStreaming);
+  // Use full-width layout for assistant messages with detected_intent or when streaming
+  const useFullWidthLayout = message.role === "assistant" && 
+    (message.detected_intent || message.isStreaming);
 
   if (useFullWidthLayout) {
     return (
@@ -56,11 +39,59 @@ export function MessageBubble({ message }: Props) {
             </div>
             {message.timestamp && (
               <span className="text-xs text-slate-400 font-medium">
-                {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}
           </div>
         </div>
+
+        {/* Processing Steps - Like ChatGPT/Gemini (collapsible) */}
+        {(message.processingSteps && message.processingSteps.length > 0) && (
+          <div className={`w-full mb-3 rounded-lg border transition-all duration-300 ${
+            isProcessingExpanded 
+              ? 'border-blue-300 bg-blue-50 p-4' 
+              : 'border-gray-300 bg-gray-50 p-3 cursor-pointer hover:bg-gray-100'
+          }`}>
+            {/* Header - Click to toggle */}
+            <button
+              onClick={() => setIsProcessingExpanded(!isProcessingExpanded)}
+              className="w-full flex items-center justify-between text-left"
+            >
+              <div className="flex items-center gap-2">
+                {isProcessingExpanded ? (
+                  <>
+                    <svg className="w-4 h-4 text-blue-600 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span className="text-sm font-medium text-blue-700">🤖 Thinking...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                    <span className="text-sm font-medium text-gray-700">Show thinking ({message.processingSteps?.length || 0} steps)</span>
+                  </>
+                )}
+              </div>
+              <svg className={`w-4 h-4 text-gray-600 transition-transform ${isProcessingExpanded ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7-7m0 0l-7 7m7-7v12" />
+              </svg>
+            </button>
+
+            {/* Processing Steps List - Hidden when collapsed */}
+            {isProcessingExpanded && (message.processingSteps && message.processingSteps.length > 0) && (
+              <div className="mt-3 space-y-1 text-sm border-t border-blue-200 pt-3">
+                {message.processingSteps.map((step, idx) => (
+                  <div key={idx} className="flex items-start gap-2 text-gray-700 animate-fadeInUp">
+                    <span className="text-blue-500 text-xs font-bold mt-0.5 flex-shrink-0">→</span>
+                    <span className="text-xs leading-relaxed">{step.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Status indicator - Show ONLY during streaming, hide when done */}
         {message.isStreaming && message.status && message.status.length > 0 && (
@@ -76,7 +107,6 @@ export function MessageBubble({ message }: Props) {
             </div>
             <div className="space-y-1 max-h-40 overflow-y-auto bg-white/50 rounded-lg p-2.5">
               {message.status.map((s, i) => {
-                // Ensure s is a string
                 const statusText = String(s || '');
                 return (
                   <div 
@@ -93,8 +123,8 @@ export function MessageBubble({ message }: Props) {
           </div>
         )}
 
-        {/* Full-width blocks container - show when blocks exist OR new response format */}
-        {((message.blocks && message.blocks.length > 0) || hasNewResponseFormat) && (
+        {/* Response content - with ResponseRenderer for new format */}
+        {message.content && (
           <div className="relative w-full px-1">
             {/* Copy button - positioned absolutely in top right corner of message box */}
             <button
@@ -116,20 +146,14 @@ export function MessageBubble({ message }: Props) {
             
             <div className="bg-white/95 backdrop-blur-sm rounded-lg shadow-lg hover:shadow-xl border border-slate-100/80 overflow-hidden transition-all duration-200">
               <div className="p-3 sm:p-4">
-                {/* Phase 3: Use ResponseRenderer for new format (detected_intent + sources + data_type) */}
-                {hasNewResponseFormat ? (
-                  <ResponseRenderer
-                    answer={message.content}
-                    detected_intent={message.detected_intent}
-                    data_type={message.data_type}
-                    _weather_data={message._weather_data}
-                    _forecast_days={message._forecast_days}
-                    sources={message.sources}
-                  />
-                ) : (
-                  /* Fallback: Use old BlockRenderer for legacy format */
-                  <BlockRenderer blocks={message.blocks || []} />
-                )}
+                <ResponseRenderer
+                  answer={message.content}
+                  detected_intent={message.detected_intent}
+                  data_type={message.data_type}
+                  _weather_data={message._weather_data}
+                  _forecast_days={message._forecast_days}
+                  sources={message.sources}
+                />
               </div>
             </div>
           </div>
@@ -138,7 +162,7 @@ export function MessageBubble({ message }: Props) {
     );
   }
 
-  // Original bubble layout for user messages and assistant messages without blocks
+  // Simple bubble layout for user messages and assistant messages without detected_intent
   return (
     <div className={`mb-2 sm:mb-3 ${isUser ? "flex flex-col items-end" : "flex flex-col items-start"} sm:flex-row ${isUser ? "sm:flex-row-reverse" : "sm:flex-row"} sm:gap-3 animate-fadeInUp group`}>
       {/* Avatar and Username */}
@@ -155,7 +179,7 @@ export function MessageBubble({ message }: Props) {
             {isUser ? "You" : "Assistant"}
           </span>
           <span className="text-xs text-slate-400 shrink-0 font-medium hidden sm:block">
-            {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            {new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
       </div>

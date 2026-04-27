@@ -2,10 +2,9 @@
 python-dotenv
 pydantic
 pydantic-settings
-tqdm
 loguru
 
-# # LangChain
+# LangChain ecosystem
 langchain
 langchain-community
 langchain-core
@@ -15,42 +14,27 @@ langchain-google-genai
 langchain-anthropic
 langgraph
 
-# Search Engines
-ddgs
-
-# # Hugging Face
+# LLM & Embeddings
 transformers
+torch
 sentence-transformers
 accelerate
 bitsandbytes
 
-# # Vector Stores
+# Vector Stores
 faiss-cpu
 chromadb
 
-# # Document parsing
+# Document parsing
 pypdf
 python-docx
-markdown
-unstructured
-unstructured[pdf]
 
-# # API & UI
+# API & UI
 fastapi
 uvicorn
 streamlit
-httpx  # For async HTTP requests (weather service)
-
-# # Evaluation
-# ragas
-# datasets
-
-# # Utilities
-# numpy
-# scikit-learn
-
 python-multipart
+httpx
 
-# AI Model Providers
-google-generativeai  # Gemini models
-# anthropic  # Claude models
+# HTTP client
+requests

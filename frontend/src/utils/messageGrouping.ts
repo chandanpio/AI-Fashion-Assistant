@@ -28,8 +28,9 @@ export function groupMessagesBySender(messages: Message[]): GroupedMessages[] {
 
     // Check if we should start a new group
     const senderChanged = message.role !== currentRole;
+    // timestamp is now a number (milliseconds), not a Date object
     const timeSinceLastMessage = prevMessage 
-      ? message.timestamp.getTime() - prevMessage.timestamp.getTime()
+      ? message.timestamp - prevMessage.timestamp
       : 0;
     const largTimeGap = timeSinceLastMessage > TIME_GAP_THRESHOLD;
 

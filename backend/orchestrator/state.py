@@ -1,41 +1,57 @@
-from typing import TypedDict, List, Optional, Dict
+"""
+Orchestrator State Definition (V2)
+
+Hybrid architecture state with clean separation:
+- SIMPLE path: Query → Detector → Formatter → Response
+- COMPLEX path: Query → Planner → Executor → Aggregator → Validator → Formatter → Response
+- STREAMING: Events emitted at each stage for real-time frontend updates
+"""
+
+from typing import TypedDict, List, Optional, Dict, Literal, Any
 
 
-class OrchestratorState(TypedDict):
-    # ===== Core Fields =====
-    user_id: str
-    query: str
-    answer: Optional[str]
-    sources: List[dict]
+class OrchestratorState(TypedDict, total=False):
+    """
+    Unified state for orchestrator pipeline.
+    Uses total=False to allow partial state updates.
+    """
     
-    # ===== Legacy Fields (Maintained) =====
-    intent: Optional[str]         # "knowledge" | "wear" | deprecated
-    candidate_source: str | None  # "rag" | "web" | deprecated
-    rag_supported: Optional[bool]
-    validated: bool | None
+    # ===== CORE QUERY FIELDS =====
+    user_id: str                          # User identifier
+    query: str                            # Original user query
+    query_id: str                         # Unique query identifier for tracking
     
-    # ===== NEW: Tool-Based Planning Fields =====
-    plan: List[Dict]              # [{tool: str, input: str, reason: str}, ...]
-    steps: List[Dict]             # [{tool: str, input: str, result: str, reason: str}, ...]
-    iteration: int                # Current retry attempt (0, 1, 2...)
-    max_iterations: int           # Max retry attempts (default: 3)
-    execution_mode: str           # "simple" | "multi_step" | None
-    lightweight_detected: str     # "greeting" | "faq" | "other" | None
-    query_complexity: str         # "trivial" | "simple" | "complex" | "very_complex"
-    answer_confidence: float      # 0.0-1.0 confidence score (for early exit)
-    tool_sources: Dict[int, str]  # Maps step index to tool name for attribution
+    # ===== EXECUTION FLOW =====
+    execution_type: Literal["simple", "complex"]  # Query classification
+    iteration: int                        # Current retry iteration (0, 1, 2...)
+    max_iterations: int                  # Max retries (default: 3)
     
-    # ===== NEW: Phase 3 Generative UI Fields =====
-    blocks: List[Dict]            # Blocks generated for this response
-    detected_intent: Optional[str]  # "greeting" | "comparison" | "visual" | etc
-    block_strategy: List[str]      # ["comparison", "table", "sources"]
-    block_generation_context: Dict  # Extra data for block generation
+    # ===== DETECTION & CLASSIFICATION =====
+    detected_intent: str                 # weather, comparison, calculation, greeting, etc
+    confidence_reasoning: Optional[str]  # Why confidence score is what it is
     
-    # ===== Data Context for Frontend Rendering =====
-    data_type: Optional[str]      # "weather" | "comparison" | etc - signals frontend what to render
-    _weather_data: Optional[Dict] # Weather JSON data for frontend WeatherCard component
-    _forecast_days: Optional[List[Dict]]  # 7-day forecast data for weather card
-    _step_sources: Dict[int, List]  # Maps step index to sources for attribution
+    # ===== SIMPLE PATH (Detector generates answer) =====
+    answer: Optional[str]                # Final answer (markdown formatted)
+    content_data: Dict[str, Any]        # Structured data per detected_intent
+    sources: List[Dict]                 # Source attribution
+    answer_confidence: float             # 0.0-1.0 answer confidence
     
-    # ===== Tracing & Debugging =====
-    trace: List[str]
+    # ===== COMPLEX PATH (Multi-step) =====
+    plan: List[Dict]                     # [{tool: str, input: str, reason: str}, ...]
+    steps: List[Dict]                    # Executed steps with results
+    tool_sources: Dict[int, str]         # Maps step index to tool name
+    validated: Optional[bool]            # Final validation result
+    
+    # ===== STREAMING & EVENTS =====
+    streaming_events: List[Dict]        # Collected SSE events for debugging
+    
+    # ===== LEGACY FIELDS (Phase out) =====
+    query_complexity: Optional[str]      # "simple" | "complex" - kept for backward compat
+    lightweight_detected: Optional[str]  # Kept for compatibility
+    trace: List[str]                     # Processing trace for debugging
+    blocks: List[Dict]                   # Legacy blocks (phase out)
+    
+    # ===== INTERNAL HELPERS (not in response) =====
+    _step_sources: Dict[int, List]      # Maps step index to sources (internal)
+    _weather_data: Optional[Dict]       # Weather JSON (internal)
+    _forecast_days: Optional[List]      # Forecast data (internal)

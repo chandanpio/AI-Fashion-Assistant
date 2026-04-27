@@ -4,7 +4,7 @@ from typing import Any, Optional
 
 class QueryRequest(BaseModel):
     user_id: str | None = None
-    question: str = Field(..., min_length=1)
+    question: str = Field(..., min_length=2)
     top_k: int = Field(default=5, ge=1, le=20)
 
 

@@ -743,70 +743,193 @@ def weardoor_node(state: OrchestratorState):
 
 def detector_node(state: OrchestratorState) -> OrchestratorState:
     """
-    INDUSTRY-OPTIMIZED: Lightweight detector to identify simple queries.
+    Hybrid Path Detector - Routes queries to simple or complex execution.
     
-    Implements multi-layer detection like Gemini/ChatGPT:
-    - Pattern matching for greetings (instant)
-    - FAQ pattern matching for factoid questions (1-step)
-    - Research pattern detection for complex queries (adaptive steps)
-    - Intent detection for generative UI block selection
+    V2 ARCHITECTURE:
+    - Pattern-based detection (greetings, FAQs, weather) → SIMPLE path
+    - Research/comparison queries → COMPLEX path (planner → executor → aggregator)
+    - Generates answer directly for SIMPLE queries
+    - Just classifies for COMPLEX queries (planner will handle)
     
-    Goals:
-    - Fast detection using pattern matching (no LLM)
-    - Identify query complexity for adaptive step allocation
-    - Identify query intent for block strategy
-    - Route complex queries to planner
+    Key Differences from V1:
+    - Sets execution_type ("simple" or "complex")
+    - For simple queries: generates answer + populates content_data
+    - Returns early for simple queries (no planner needed)
+    - All responses use standardized content_data format
     """
     from orchestrator.detector import detect_if_simple_query, get_query_complexity
-    from orchestrator.ui.intent_detector import detect_query_intent
-    from orchestrator.ui.block_strategies import get_block_strategy
+    from generation.llm import get_llm
+    from datetime import datetime
     
-    state["trace"].append("🔍 Detecting query type & intent")
+    query_id = state.get("query_id")
+    query = state["query"]
     
-    is_simple, query_type = detect_if_simple_query(state["query"])
-    complexity = get_query_complexity(state["query"])
-    
-    state["lightweight_detected"] = query_type
-    state["query_complexity"] = complexity  # OPTIMIZED: Store for planner
-    state["execution_mode"] = "simple" if is_simple else "multi_step"
-    
-    # ===== Phase 3: Detect query intent for block selection =====
-    intent = detect_query_intent(state["query"])
-    block_strategy = get_block_strategy(intent)
-    
-    state["detected_intent"] = intent
-    state["block_strategy"] = block_strategy
-    
-    state["trace"].append(f"Query type: {query_type} | Complexity: {complexity} | Intent: {intent}")
-    state["trace"].append(f"📦 Block strategy: {', '.join(block_strategy)}")
-    
-    # 🚀 OPTIMIZATION: If card intent detected, use simple path (skip planner) for speed
-    if intent and intent.lower() == "card":
-        logger.info(f"  🚀 Card intent detected! Optimizing: using RAG path (skip planner)")
-        state["execution_mode"] = "simple"
-        # Create simple 1-step RAG plan for card formatting
-        state["plan"] = [{
-            "tool": "rag_search",
-            "input": state["query"],
-            "reason": "Get answer for card view formatting"
-        }]
-        state["trace"].append("🚀 Card intent optimization: 1-step RAG plan (skip planner)")
-    
-    # DEBUG: Log intent detection
     logger.info(f"\n{'='*80}")
-    logger.info(f"🔍 DETECTOR_NODE - INTENT DETECTION")
-    logger.info(f"  Query: '{state['query']}'")
-    logger.info(f"  Query type: {query_type}")
-    logger.info(f"  Complexity: {complexity}")
-    logger.info(f"  → Detected Intent: {intent} (type={type(intent)})")
-    logger.info(f"  → Block strategy: {block_strategy}")
+    logger.info(f"🔍 DETECTOR NODE")
+    logger.info(f"  Query ID: {query_id}")
+    logger.info(f"  Query: {query[:80]}...")
     logger.info(f"{'='*80}\n")
     
-    # Initialize blocks and context
-    state["blocks"] = []
-    state["block_generation_context"] = {}
+    # ===== CLASSIFICATION =====
+    is_simple, query_type = detect_if_simple_query(query)
+    complexity = get_query_complexity(query)
+    
+    state["lightweight_detected"] = query_type
+    state["query_complexity"] = complexity
+    state["execution_type"] = "simple" if is_simple else "complex"
+    
+    state["trace"].append(f"[{datetime.now().isoformat()}] Detector: type={query_type}, complexity={complexity}")
+    
+    logger.info(f"Classification: {query_type} | Complexity: {complexity} | Execution: {state['execution_type']}")
+    
+    # ===== SIMPLE PATH: Generate answer directly =====
+    if is_simple:
+        logger.info(f"  → SIMPLE PATH DETECTED")
+        
+        state["detected_intent"] = query_type  # greeting, weather, faq
+        state["confidence_reasoning"] = f"Pattern-based detection: {query_type}"
+        state["answer_confidence"] = 0.95  # High confidence for simple queries
+        
+        # Generate response based on type
+        try:
+            if query_type == "greeting":
+                answer = _handle_greeting_response(query)
+                state["answer"] = answer
+                state["content_data"] = {
+                    "type": "markdown",
+                    "data": {"text": answer}
+                }
+                state["sources"] = []
+                logger.info(f"  → Greeting handled (confidence: 0.95)")
+                
+            elif query_type == "weather":
+                answer = _handle_weather_simple(query, state)
+                if answer:
+                    state["answer"] = answer
+                    state["content_data"] = {
+                        "type": "weather",
+                        "data": state.get("_weather_data", {})
+                    }
+                else:
+                    # Fallback if weather service fails
+                    state["execution_type"] = "complex"
+                    state["detected_intent"] = None
+                    logger.info(f"  → Weather service failed, routing to COMPLEX path")
+                    
+            elif query_type == "faq":
+                # Use LLM for FAQ answers (quick synthesis)
+                llm = get_llm()
+                response = llm.invoke(f"Answer this FAQ question briefly (1-2 sentences): {query}")
+                answer = response.content if hasattr(response, "content") else str(response)
+                state["answer"] = answer.strip()
+                state["content_data"] = {
+                    "type": "factual",
+                    "data": {"fact": answer.strip()}
+                }
+                state["sources"] = []
+                logger.info(f"  → FAQ answered via LLM (confidence: 0.85)")
+                state["answer_confidence"] = 0.85
+                
+        except Exception as e:
+            logger.error(f"Error in simple path: {str(e)}", exc_info=True)
+            state["execution_type"] = "complex"
+            state["detected_intent"] = None
+            state["trace"].append(f"Error in simple path: {str(e)}, routing to complex")
+        
+        state["trace"].append(f"Simple path: answer generated, confidence={state.get('answer_confidence')}")
+    
+    # ===== COMPLEX PATH: Just classify, planner will handle =====
+    else:
+        logger.info(f"  → COMPLEX PATH DETECTED")
+        state["detected_intent"] = None  # Will be set by planner/aggregator
+        state["confidence_reasoning"] = f"Research pattern detected: {complexity} complexity"
+        state["answer_confidence"] = 0.0  # Will be set by aggregator
+        state["trace"].append(f"Complex path: routing to planner for {complexity} query")
+    
+    logger.info(f"{'='*80}\n")
     
     return state
+
+
+def _handle_greeting_response(query: str) -> str:
+    """Generate greeting response."""
+    query_lower = query.lower().strip()
+    
+    # Goodbye
+    if any(w in query_lower for w in ["bye", "goodbye", "farewell", "see you"]):
+        responses = [
+            "Goodbye! Have a great day! 👋",
+            "See you later! 🙌",
+            "Take care! 💙",
+        ]
+    # How are you
+    elif any(w in query_lower for w in ["how are you", "how do you", "what's up"]):
+        responses = [
+            "I'm doing great, thanks for asking! How can I help you today? 😊",
+            "Doing well! Ready to assist. What do you need? 👍",
+        ]
+    # Thank you
+    elif any(w in query_lower for w in ["thank", "thanks"]):
+        responses = [
+            "You're welcome! Happy to help! 😊",
+            "My pleasure! Anything else? 🙌",
+        ]
+    # Basic greetings
+    else:
+        responses = [
+            "Hi there! How can I assist you? 👋",
+            "Hello! What can I help you with? 😊",
+            "Hey! What's on your mind? 🤔",
+        ]
+    
+    import random
+    return random.choice(responses)
+
+
+def _handle_weather_simple(query: str, state: OrchestratorState) -> str:
+    """Handle simple weather queries."""
+    try:
+        # Extract location if mentioned
+        location = "current"  # Default to user's current location
+        
+        if any(place in query.lower() for place in ["new york", "ny", "london", "tokyo", "paris", "la", "los angeles"]):
+            # Simple hardcoded locations for demo
+            location = query.lower()
+            for place in ["new york", "london", "tokyo", "paris", "la", "los angeles"]:
+                if place in location:
+                    location = place.title()
+                    break
+        
+        # Get weather
+        weather_data = weather_service.get_weather(location)
+        
+        if weather_data:
+            state["_weather_data"] = weather_data
+            
+            current = weather_data.get("current", {})
+            temp = current.get("temperature", "N/A")
+            condition = current.get("condition", "N/A")
+            humidity = current.get("humidity", "N/A")
+            
+            # Build markdown answer
+            answer = f"""**{location}**
+            
+Current Conditions:
+- Temperature: {temp}°C
+- Condition: {condition}
+- Humidity: {humidity}%
+
+"""
+            # Add outfit suggestion if available
+            forecast = weather_data.get("forecast", {})
+            if forecast:
+                answer += f"\n**Outfit Suggestion**: {forecast.get('outfit_suggestion', 'Dress comfortably!')}"
+            
+            return answer.strip()
+    except Exception as e:
+        logger.error(f"Weather service error: {str(e)}")
+    
+    return None
 
 
 
@@ -1188,6 +1311,228 @@ def executor_node(state: OrchestratorState) -> OrchestratorState:
     return state
 
 
+def _get_structured_output_prompt(detected_intent: str, query: str, steps_text: str) -> str:
+    """
+    Generate a prompt that asks the LLM to return structured JSON output.
+    ALWAYS returns a prompt - handles ALL intent types.
+    Avoids error-prone markdown parsing.
+    """
+    
+    if detected_intent == "comparison":
+        return f"""Answer this comparison query with STRUCTURED JSON output.
+
+Query: {query}
+
+Data:
+{steps_text}
+
+You MUST respond with valid JSON in this EXACT format (NO MARKDOWN, NO CODE BLOCKS):
+{{
+  "summary": "One sentence summary of the comparison",
+  "table": {{
+    "columns": ["Feature", "Item1 Name", "Item2 Name"],
+    "rows": [
+      ["Feature name 1", "value", "value"],
+      ["Feature name 2", "value", "value"]
+    ]
+  }},
+  "insights": ["First key insight", "Second key insight"]
+}}
+
+RULES: Return ONLY JSON. Use actual item names. Same # of values per row. Concise insights.
+
+JSON response:"""
+
+    elif detected_intent in ["table", "data"]:
+        return f"""Answer with STRUCTURED JSON showing data in a table.
+
+Query: {query}
+
+Data:
+{steps_text}
+
+You MUST respond with valid JSON in this EXACT format (NO MARKDOWN, NO CODE BLOCKS):
+{{
+  "summary": "Brief explanation of what the table shows",
+  "table": {{
+    "title": "Optional table title",
+    "columns": ["Column1", "Column2", "Column3"],
+    "rows": [
+      ["value1", "value2", "value3"],
+      ["value1", "value2", "value3"]
+    ]
+  }}
+}}
+
+RULES: Return ONLY JSON. Concise summary. Consistent row structure.
+
+JSON response:"""
+
+    elif detected_intent == "list":
+        return f"""Answer with STRUCTURED JSON showing items in a list.
+
+Query: {query}
+
+Data:
+{steps_text}
+
+You MUST respond with valid JSON in this EXACT format (NO MARKDOWN, NO CODE BLOCKS):
+{{
+  "summary": "Brief introduction to the list",
+  "items": [
+    {{"name": "Item 1", "description": "Brief description"}},
+    {{"name": "Item 2", "description": "Brief description"}}
+  ]
+}}
+
+RULES: Return ONLY JSON. Brief descriptions (1 sentence). 5-10 items.
+
+JSON response:"""
+
+    else:
+        # For explanation, research, and other intents: return structured explanation format
+        return f"""Answer this query with STRUCTURED JSON output.
+
+Query: {query}
+
+Information:
+{steps_text}
+
+You MUST respond with valid JSON in this EXACT format (NO MARKDOWN, NO CODE BLOCKS):
+{{
+  "summary": "One sentence direct answer to the query",
+  "explanation": "2-3 paragraph detailed explanation",
+  "key_points": [
+    "First key point",
+    "Second key point",
+    "Third key point"
+  ],
+  "examples": [
+    "Brief example 1",
+    "Brief example 2 (optional)"
+  ]
+}}
+
+RULES: Return ONLY JSON. Start with direct answer. Use clear explanation. List actionable key points.
+
+JSON response:"""
+
+
+
+def _parse_structured_output(llm_response: str, detected_intent: str) -> tuple:
+    """
+    Parse the LLM's structured JSON response.
+    Returns: (content_data, human_readable_answer)
+    Handles: comparison, table, list, explanation, research, and other intents
+    """
+    import json
+    
+    try:
+        # Try to extract JSON from response (in case LLM wraps it in markdown)
+        response_text = llm_response.strip()
+        
+        # Remove markdown code blocks if present
+        if response_text.startswith("```"):
+            # Find first { and last }
+            start = response_text.find('{')
+            end = response_text.rfind('}')
+            if start != -1 and end != -1:
+                response_text = response_text[start:end+1]
+        
+        data = json.loads(response_text)
+        
+        # Build content_data based on intent
+        if detected_intent == "comparison":
+            content_data = {
+                "type": "comparison",
+                "data": {
+                    "columns": data["table"]["columns"],
+                    "rows": data["table"]["rows"]
+                }
+            }
+            
+            # Generate human-readable answer
+            answer = f"{data['summary']}\n\n"
+            answer += "**Key Insights:**\n"
+            for insight in data.get("insights", []):
+                answer += f"- {insight}\n"
+            
+            return content_data, answer.strip()
+        
+        elif detected_intent in ["table", "data"]:
+            content_data = {
+                "type": "table",
+                "data": {
+                    "title": data["table"].get("title"),
+                    "columns": data["table"]["columns"],
+                    "rows": data["table"]["rows"]
+                }
+            }
+            
+            answer = data.get("summary", "")
+            return content_data, answer.strip()
+        
+        elif detected_intent == "list":
+            # Could be rendered as markdown or as structured items
+            content_data = {
+                "type": "markdown",
+                "data": {
+                    "text": data.get("summary", "") + "\n\n" + "\n".join([
+                        f"- **{item['name']}**: {item['description']}"
+                        for item in data.get("items", [])
+                    ])
+                }
+            }
+            
+            answer = content_data["data"]["text"]
+            return content_data, answer.strip()
+        
+        else:
+            # For explanation, research, and other intents: use markdown format
+            content_data = {
+                "type": "markdown",
+                "data": {
+                    "text": _format_explanation_response(data)
+                }
+            }
+            
+            # Use summary as the direct answer
+            answer = data.get("summary", "Direct answer provided above.")
+            return content_data, answer.strip()
+    
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        logger.warning(f"Failed to parse structured output: {e}")
+        return None, None
+
+
+def _format_explanation_response(data: dict) -> str:
+    """Format explanation/research response from structured JSON into markdown."""
+    result = []
+    
+    # Add summary
+    if "summary" in data:
+        result.append(f"**Summary:** {data['summary']}")
+    
+    # Add explanation
+    if "explanation" in data:
+        result.append(f"\n{data['explanation']}")
+    
+    # Add key points
+    if "key_points" in data and data["key_points"]:
+        result.append("\n**Key Points:**")
+        for point in data["key_points"]:
+            result.append(f"- {point}")
+    
+    # Add examples
+    if "examples" in data and data["examples"]:
+        result.append("\n**Examples:**")
+        for example in data["examples"]:
+            result.append(f"- {example}")
+    
+    return "\n".join(result)
+
+
+
 def aggregator_node(state: OrchestratorState) -> OrchestratorState:
     """
     Aggregate results from all execution steps into a final answer.
@@ -1205,6 +1550,27 @@ def aggregator_node(state: OrchestratorState) -> OrchestratorState:
     
     steps = state.get("steps", [])
     detected_intent = state.get("detected_intent", "")
+    
+    # ===== AUTO-DETECT INTENT FROM QUERY IF NOT SET =====
+    # Analyze query keywords to infer intent for format rendering
+    if not detected_intent:
+        query_lower = state.get("query", "").lower()
+        
+        # Check for explicit format requests
+        if any(word in query_lower for word in ["table", "tabular", "show in table"]):
+            detected_intent = "table"
+            state["trace"].append("🎯 Intent inferred from query: table view requested")
+        elif any(word in query_lower for word in ["compare", "vs", "difference", "pros and cons", "comparison", "versus"]):
+            detected_intent = "comparison"
+            state["trace"].append("🎯 Intent inferred from query: comparison requested")
+        elif any(word in query_lower for word in ["list", "summarize", "items"]) and "table" not in query_lower:
+            detected_intent = "list"
+            state["trace"].append("🎯 Intent inferred from query: list format")
+        else:
+            detected_intent = "explanation"
+            state["trace"].append("🎯 Intent defaulted to: explanation")
+        
+        state["detected_intent"] = detected_intent
     
     if not steps:
         state["trace"].append("⚠️ No steps to aggregate")
@@ -1266,72 +1632,46 @@ def aggregator_node(state: OrchestratorState) -> OrchestratorState:
     
     llm = get_llm()
     
-    # ===== SPECIAL FORMATTING FOR COMPARISON QUERIES =====
-    if detected_intent == "comparison":
-        state["trace"].append("📊 Special formatting for comparison query")
-        aggregator_prompt = f"""Create a CONCISE comparison answering this query.
-
-Query: {state["query"]}
-
-Data:
-{steps_text}
-
-CRITICAL FORMAT RULES FOR TABLES:
-1. ONE sentence summary ONLY
-2. BLANK LINE then table
-3. Table with ACTUAL item names as column headers
-4. BLANK LINE then insights with ##
-
-TABLE FORMATTING (IMPORTANT - MUST DO EXACTLY):
-========================================
-- EACH ROW ON ITS OWN LINE with pipes (|)
-- Start header row: | Feature | Item1 | Item2 | Item3 |
-- Next line MUST be separator: |---|---|---|---|
-- Then data rows, each on own line: | Feature name | value | value | value |
-- NO combining multiple rows on one line
-- NO missing pipes - EVERY cell must have pipes
-- Blank lines AFTER table before next section
-
-TABLE MUST HAVE:
-- First column labeled "Feature" or "Aspect"
-- Column 2+: ACTUAL item names from query (NOT "Option 1/Option 2")
-- EXACTLY one separator row after headers with dashes: |---|---|---|
-- Maximum 6-8 data rows
-- ALL rows must have SAME NUMBER OF CELLS
-- NO extra pipes at start/end, pipes only between cells
-
-KEY INSIGHTS MUST:
-- Start on NEW LINE with "## Key Insights" (on its own line)
-- Each insight on SEPARATE LINE starting with dash (-)
-- IMPORTANT: EACH insight on its own line, NOT on same line as heading
-- Be 2-3 bullet points only
-- NOT be inside table data
-
-EXAMPLE FORMAT (CRITICAL - FOLLOW EXACTLY):
-
-## Key Insights
-- First insight goes here and can be a complete sentence
-- Second insight goes here similarly
-- Third insight optional
-
-EXAMPLE (banana vs orange vs apple) - FOLLOW THIS EXACT FORMAT:
-
-Three fruits offer unique nutritional profiles and eating experiences.
-
-| Feature | Banana | Orange | Apple |
-|---|---|---|---|
-| Primary nutrient | Potassium | Vitamin C | Fiber |
-| Texture | Soft, creamy | Juicy | Crisp |
-| Calories (100g) | ~89 | ~47 | ~52 |
-| Best for | Quick energy | Immune boost | Digestive health |
-| Shelf life | Short (days) | Medium (weeks) | Long (weeks) |
-
-## Key Insights
-- Bananas excel for quick energy; oranges for hydration; apples for sustained fullness
-- Nutritional benefits are highest from whole fruits, not juice
-- Rotating all three provides complementary nutrients and breadth
-
-YOUR COMPARISON (follow format exactly with multiline table):"""
+    # ===== CHECK IF STRUCTURED OUTPUT SHOULD BE USED =====
+    structured_prompt = _get_structured_output_prompt(detected_intent, state["query"], steps_text)
+    
+    if structured_prompt:
+        # Use structured JSON output approach
+        state["trace"].append(f"📋 Using structured JSON output for {detected_intent}")
+        
+        try:
+            response = llm.invoke(structured_prompt)
+            llm_response = response.content if hasattr(response, "content") else str(response)
+            
+            logger.debug(f"=== LLM STRUCTURED RESPONSE ===")
+            logger.debug(llm_response[:500])
+            
+            # Parse the structured output
+            content_data, answer = _parse_structured_output(llm_response, detected_intent)
+            
+            if content_data and answer:
+                # Success! Use structured data
+                state["answer"] = answer
+                state["_formatted_response"] = {
+                    "content_data": content_data  # Single dict, not array
+                }
+                state["trace"].append("✓ Structured JSON response parsed successfully")
+                logger.info(f"✅ Structured output: type={content_data['type']}")
+            else:
+                # Parsing failed, fall back to using LLM response as-is
+                state["answer"] = llm_response
+                state["trace"].append("⚠️ JSON parsing failed, using raw response")
+                logger.warning("Failed to parse structured output, using raw LLM response")
+        
+        except Exception as e:
+            state["trace"].append(f"⚠️ Structured output error: {str(e)}")
+            logger.error(f"Error in structured output: {e}")
+            # Fall back to basic concatenation
+            fallback = "\n\n".join([f"{step['tool']}: {step['result']}" for step in steps])
+            state["answer"] = fallback.strip()
+    
+    # ===== NORMAL AGGREGATION FOR OTHER INTENTS (MARKDOWN) =====
+    # NOTE: This is now just a fallback - structured JSON output is preferred
     else:
         aggregator_prompt = f"""Answer this query CONCISELY and DIRECTLY.
 
@@ -1341,9 +1681,9 @@ Information:
 {steps_text}
 
 STRUCTURE:
-1. Brief opening sentence (what you're answering)
-2. Main content (organized with headings/bullets)
-3. Optional: 1-2 key takeaways (if complex topic)
+- Brief opening sentence
+- Main content (organized with headings/bullets)
+- Optional: 1-2 key takeaways
 
 CRITICAL INSTRUCTIONS:
 - Be BRIEF - keep total response under 300 words
@@ -1352,101 +1692,52 @@ CRITICAL INSTRUCTIONS:
 - Use ## headings to organize (max 2-3 sections)
 - Start with a direct answer, then provide details
 
-FORMAT RULES - EVERYTHING MUST BE ON SEPARATE LINES:
-
-1. HEADINGS (##, ###):
-   - MUST be on their own line
-   - NOTHING after heading on same line (no dashes, no text)
-   - Blank line after heading, THEN list/content on next lines
-   
-   WRONG: "## Key Features - feature1 - feature2"
-   RIGHT:
-   ## Key Features
-   - feature1
-   - feature2
-
-2. LISTS:
-   - CRITICAL: Each bullet on SEPARATE LINE
-   - WRONG: "- item1 - item2 - item3"
-   - RIGHT:
-   - item1
-   - item2
-   - item3
-
-3. TABLES:
-   - EACH row on its OWN line with pipes (|)
-   - WRONG: "| col1 | col2 | row1 | data1 | row2 | data2 |"
-   - RIGHT:
-   | col1 | col2 |
-   |---|---|
-   | row1 | data1 |
-   | row2 | data2 |
-
-4. CODE BLOCKS:
-   Use ```language ... ``` on separate lines
-
-ANSWER FORMAT:
-1. Opening sentence
-2. Blank line
-3. ## Heading or Content
-4. Content items (each on new line)
-5. Optional: ## Key Takeaways section
-6. Optional: Key takeaway items (each on new line)
-
 Your concise answer:"""
     
-    try:
-        response = llm.invoke(aggregator_prompt)
-        answer = response.content if hasattr(response, "content") else str(response)
+        try:
+            response = llm.invoke(aggregator_prompt)
+            answer = response.content if hasattr(response, "content") else str(response)
         
-        logger.debug(f"=== ANSWER BEFORE PROCESSING ===")
-        logger.debug(f"Length: {len(answer)} chars")
-        logger.debug(f"Preview: {answer[:200]}...")
-        
-        # Clean inline citations (safe - only removes citation markers)
-        answer = _clean_inline_citations(answer)
-        logger.debug(f"After cleaning citations: {answer[:200]}...")
-        
-        # � FIX INLINE TABLES: Surgical fix for LLM-generated tables on single line
-        # This ONLY targets inline table patterns (8+ pipes on one line)
-        # Doesn't touch other content - safe and targeted
-        answer = _fix_inline_tables(answer)
-        logger.debug(f"After fixing inline tables: {answer[:200]}...")
-        
-        # �🚨 POST-PROCESSING DISABLED: These regex functions were BREAKING valid markdown
-        # The LLM already produces proper markdown with detailed formatting instructions
-        # Regex "cleanup" was corrupting tables, lists, and structure
-        # 
-        # PREVIOUS (HARMFUL) CODE:
-        # answer = _convert_to_markdown_lists(answer)
-        # answer = _fix_key_insights_formatting(answer)
-        
-        logger.debug(f"=== ANSWER AFTER PROCESSING ===")
-        
-        state["answer"] = answer.strip()
-        
-        # Detect if this is structured content (bulleted lists/sections)
-        # BUT: Don't override visual/comparison/process/card intents - those take priority!
-        original_intent = state.get("detected_intent")
-        if state.get("detected_intent") not in ["visual", "comparison", "process", "card"]:
-            if _detect_structured_content(answer):
-                state["detected_intent"] = "structured_content"
-                logger.info(f"  📊 Overriding intent: {original_intent} → structured_content")
-                state["trace"].append("✓ Results synthesized (structured content detected)")
+            logger.debug(f"=== ANSWER BEFORE PROCESSING ===")
+            logger.debug(f"Length: {len(answer)} chars")
+            logger.debug(f"Preview: {answer[:200]}...")
+            
+            # Clean inline citations (safe - only removes citation markers)
+            answer = _clean_inline_citations(answer)
+            logger.debug(f"After cleaning citations: {answer[:200]}...")
+            
+            # Fix inline tables: Surgical fix for LLM-generated tables on single line
+            # This ONLY targets inline table patterns (8+ pipes on one line)
+            # Doesn't touch other content - safe and targeted
+            answer = _fix_inline_tables(answer)
+            logger.debug(f"After fixing inline tables: {answer[:200]}...")
+            
+            logger.debug(f"=== ANSWER AFTER PROCESSING ===")
+            
+            state["answer"] = answer.strip()
+            
+            # Detect if this is structured content (bulleted lists/sections)
+            # BUT: Don't override visual/comparison/process/card intents - those take priority!
+            original_intent = state.get("detected_intent")
+            if state.get("detected_intent") not in ["visual", "comparison", "process", "card"]:
+                if _detect_structured_content(answer):
+                    state["detected_intent"] = "structured_content"
+                    logger.info(f"  📊 Overriding intent: {original_intent} → structured_content")
+                    state["trace"].append("✓ Results synthesized (structured content detected)")
+                else:
+                    state["trace"].append("✓ Results synthesized")
             else:
-                state["trace"].append("✓ Results synthesized")
-        else:
-            logger.info(f"  ✅ PRESERVING INTENT: {original_intent} (not overwriting with content detection)")
-            state["trace"].append(f"✓ Results synthesized (preserving {state.get('detected_intent')} intent)")
-        
-    except Exception as e:
-        state["trace"].append(f"⚠️ Aggregation error: {str(e)}")
-        # Fallback: concatenate results (no post-processing to avoid breaking markdown)
-        fallback = "\n\n".join([
-            f"{step['tool']}: {step['result']}"
-            for step in steps
-        ])
-        state["answer"] = fallback.strip()  # Simple cleanup only
+                logger.info(f"  ✅ PRESERVING INTENT: {original_intent} (not overwriting with content detection)")
+                state["trace"].append(f"✓ Results synthesized (preserving {state.get('detected_intent')} intent)")
+            
+        except Exception as e:
+            state["trace"].append(f"⚠️ Aggregation error: {str(e)}")
+            # Fallback: concatenate results (no post-processing to avoid breaking markdown)
+            fallback = "\n\n".join([
+                f"{step['tool']}: {step['result']}"
+                for step in steps
+            ])
+            state["answer"] = fallback.strip()  # Simple cleanup only
     
     # ===== EXTRACT SOURCES FROM TOOL MAPPING =====
     # First, check if we have detailed sources stored from rag_search
@@ -1477,4 +1768,209 @@ Your concise answer:"""
     state["sources"] = sources if sources else []
     state["candidate_source"] = "multi_step"
     
+    # ===== V2: POPULATE CONTENT_DATA BY INTENT =====
+    # Only build content_data if structured output didn't already set it
+    if "_formatted_response" not in state:
+        detected_intent = state.get("detected_intent", "markdown")
+        state["content_data"] = _build_content_data_for_intent(
+            answer=state.get("answer", ""),
+            intent=detected_intent,
+            steps=steps,
+            state=state
+        )
+        logger.debug(f"📦 Built content_data via markdown parsing for intent: {detected_intent}")
+    else:
+        logger.info(f"✅ Using structured output content_data (skipping markdown parsing)")
+        # Extract content_data from _formatted_response (it's a dict, not an array)
+        state["content_data"] = state["_formatted_response"].get("content_data", {})
+    
+    # ===== V2: CONFIDENCE SCORING =====
+    state["answer_confidence"] = _calculate_answer_confidence(state)
+    
+    logger.info(f"\n{'='*80}")
+    logger.info(f"📊 AGGREGATOR RESULT")
+    logger.info(f"  Intent: {detected_intent}")
+    logger.info(f"  Confidence: {state['answer_confidence']:.2f}")
+    logger.info(f"  Answer length: {len(state.get('answer', ''))} chars")
+    logger.info(f"  Sources: {len(state.get('sources', []))}")
+    logger.info(f"{'='*80}\n")
+    
     return state
+
+
+def _build_content_data_for_intent(answer: str, intent: str, steps: list, state: dict) -> dict:
+    """
+    Build structured content_data based on detected intent type.
+    
+    Each intent type has a specific structure for frontend rendering.
+    """
+    intent_lower = (intent or "markdown").lower()
+    
+    # CALCULATION: Extract step-by-step calculations
+    if intent_lower == "calculation":
+        calc_steps = []
+        for step in steps:
+            if step.get("tool") == "calculator":
+                calc_steps.append({
+                    "expression": step.get("input", ""),
+                    "result": step.get("result", ""),
+                    "explanation": step.get("reason", "")
+                })
+        
+        # Extract final result from answer
+        final_result = ""
+        if "**Final Answer:" in answer:
+            final_result = answer.split("**Final Answer:")[-1].strip()
+        
+        return {
+            "type": "calculation",
+            "data": {
+                "steps": calc_steps,
+                "result": final_result,
+                "breakdown": answer
+            }
+        }
+    
+    # TABLE: Extract table structure
+    elif intent_lower == "comparison" or intent_lower == "table":
+        # Parse markdown table from answer
+        table_data = _parse_markdown_table(answer)
+        
+        return {
+            "type": "table",
+            "data": {
+                "headers": table_data.get("headers", []),
+                "rows": table_data.get("rows", []),
+                "insights": _extract_insights_from_answer(answer)
+            }
+        }
+    
+    # WEATHER: Use weather data if available
+    elif intent_lower == "weather":
+        weather_data = state.get("_weather_data", {})
+        return {
+            "type": "weather",
+            "data": {
+                "location": weather_data.get("location", ""),
+                "current": weather_data.get("current", {}),
+                "forecast": weather_data.get("forecast", []),
+                "outfit_suggestion": weather_data.get("outfit_suggestion", "")
+            }
+        }
+    
+    # DEFAULT: Return as markdown
+    else:
+        return {
+            "type": "markdown",
+            "data": {"text": answer}
+        }
+
+
+def _parse_markdown_table(text: str) -> dict:
+    """
+    Parse markdown table from text.
+    
+    Looks for markdown table format:
+    | Header 1 | Header 2 |
+    |---|---|
+    | Cell 1 | Cell 2 |
+    """
+    from loguru import logger
+    
+    lines = text.split("\n")
+    headers = []
+    rows = []
+    found_separator = False
+    
+    for i, line in enumerate(lines):
+        line = line.strip()
+        if not line or "|" not in line:
+            continue
+            
+        # Split by pipes and clean up cells
+        cells = [cell.strip() for cell in line.split("|")]
+        # Remove first and last if empty (from leading/trailing pipes)
+        if cells and not cells[0]:
+            cells = cells[1:]
+        if cells and not cells[-1]:
+            cells = cells[:-1]
+        
+        if not cells:
+            continue
+        
+        # Check if this is a separator row (contains only dashes and pipes)
+        if all(re.match(r"^-+$", cell.strip()) for cell in cells):
+            found_separator = True
+            logger.info(f"📊 Found table separator at line {i}")
+            continue
+        
+        # First row with pipes before separator = headers
+        if not found_separator and not headers:
+            headers = cells
+            logger.info(f"📊 Parsed headers: {headers}")
+        # Rows after separator = data rows
+        elif found_separator:
+            if len(cells) == len(headers):  # Only add rows matching header count
+                rows.append(cells)
+                logger.info(f"📊 Parsed row {len(rows)}: {cells[:2]}...")  # Log first 2 cells
+    
+    logger.info(f"📊 Table parsing complete: {len(headers)} columns, {len(rows)} rows")
+    
+    return {
+        "headers": headers,
+        "rows": rows
+    }
+
+
+def _extract_insights_from_answer(text: str) -> str:
+    """Extract insights section from answer."""
+    if "## Key Insights" in text:
+        return text.split("## Key Insights")[1].strip()
+    elif "Key Insights" in text:
+        return text.split("Key Insights")[1].strip()
+    return ""
+
+
+def _calculate_answer_confidence(state: dict) -> float:
+    """
+    Calculate answer confidence based on execution path and sources.
+    
+    Scoring:
+    - Simple path (greeting/FAQ): 0.9-0.95
+    - From documents (RAG): 0.75-0.85
+    - From web search: 0.65-0.75
+    - Multi-source: 0.7-0.8
+    - Validation passed: +0.05
+    - Validation failed: -0.15
+    """
+    confidence = 0.5  # Start at baseline
+    
+    # Boost for different execution paths
+    if state.get("execution_type") == "simple":
+        confidence = 0.9
+    elif state.get("lightweight_detected") in ["greeting", "weather", "faq"]:
+        confidence = 0.85
+    
+    # Boost based on sources
+    sources = state.get("sources", [])
+    tool_sources = state.get("tool_sources", {})
+    
+    if "rag_search" in tool_sources.values():
+        confidence = max(confidence, 0.80)
+    
+    if "web_search" in tool_sources.values():
+        confidence = max(confidence, 0.70)
+    
+    # Boost for multiple sources (cross-verification)
+    unique_tools = len(set(tool_sources.values()))
+    if unique_tools > 1:
+        confidence = min(0.85, confidence + 0.05)
+    
+    # Validation status
+    if state.get("validated") is True:
+        confidence = min(1.0, confidence + 0.05)
+    elif state.get("validated") is False:
+        confidence = max(0.0, confidence - 0.15)
+    
+    # Cap between 0 and 1
+    return min(1.0, max(0.0, confidence))

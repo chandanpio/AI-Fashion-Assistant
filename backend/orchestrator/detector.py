@@ -144,7 +144,11 @@ def detect_if_simple_query(query: str) -> Tuple[bool, str]:
     if matches_pattern(query_stripped, WEATHER_PATTERNS):
         return True, "weather"
     
-    # Check FAQ patterns (if also relatively short)
+    # Check RESEARCH/COMPARISON patterns FIRST (before FAQ) - these need planning
+    if matches_pattern(query_stripped, RESEARCH_PATTERNS):
+        return False, "other"  # Go to planner for comparisons/research
+    
+    # Check FAQ patterns (if also relatively short and NOT research-like)
     if len(query_stripped) < 100 and matches_pattern(query_stripped, FAQ_PATTERNS):
         return True, "faq"
     
